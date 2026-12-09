@@ -1,0 +1,17 @@
+---
+summary:
+  name: EdgeTX (default)
+  author: workbench
+  info: "EdgeTX's built-in default colours, as the bench remembers them; load the radio's own /THEMES with BENCH_THEMES to be sure"
+colors:
+  PRIMARY1: 0x000000
+  PRIMARY2: 0xFFFFFF
+  PRIMARY3: 0x0C3F66
+  SECONDARY1: 0x125E99
+  SECONDARY2: 0xB6E0F2
+  SECONDARY3: 0xE4EEF2
+  FOCUS: 0x14A1E5
+  EDIT: 0x00990A
+  ACTIVE: 0xFFDE00
+  WARNING: 0xE00000
+  DISABLED: 0x8C8C8C

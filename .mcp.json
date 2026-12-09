@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "radio-workbench": {
+      "command": "node",
+      "args": ["workbench/mcp.js"]
+    }
+  }
+}

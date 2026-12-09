@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radio workbench</title>
+<style>
+  @font-face { font-family: Roboto; font-weight: 400; src: url(/roboto-400.woff2) format('woff2'); }
+  @font-face { font-family: Roboto; font-weight: 700; src: url(/roboto-700.woff2) format('woff2'); }
+  :root { color-scheme: dark; --bg: #16191d; --panel: #1f2328; --line: #30363d; --text: #d7dce1; --muted: #8b949e; --accent: #4aa3ff; --bad: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header b { margin-right: 6px; }
+  label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  select, input, button { font: inherit; color: var(--text); background: #262b31; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  input[type=text] { width: 76px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
+  #stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; overflow: auto; padding: 16px; }
+  #screen { position: relative; box-shadow: 0 0 0 6px #000, 0 0 0 7px #444; }
+  canvas { display: block; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+  #zone { position: absolute; border: 1px dashed #ff00ff88; pointer-events: none; }
+  #keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  #keys button { min-width: 58px; }
+  #status { color: var(--muted); }
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside h3 { margin: 0; padding: 8px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  aside pre { margin: 0; padding: 4px 10px 10px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow: auto; }
+  #errors { color: var(--bad); }
+  #dump { flex: 1; }
+  .help { color: var(--muted); font-size: 12px; text-align: center; max-width: 640px; }
+</style>
+</head>
+<body>
+<header>
+  <b id="name">Radio workbench</b>
+  <label>Script <select id="script"></select></label>
+  <label>Screen <select id="size">
+    <option value="480x320">480×320 (GX15, TX15)</option>
+    <option value="480x272">480×272 (TX16S, T16)</option>
+    <option value="800x480">800×480 (TX16S MK3)</option>
+    <option value="320x480">320×480 (portrait)</option>
+  </select></label>
+  <label title="A widget's zone; the real sizes depend on the layout, these are close">Zone <input id="zone-size" type="text" value="225x98" list="zones"></label>
+  <datalist id="zones"><option value="460x210">1×1</option><option value="225x210">1×2</option><option value="225x98">2×2</option><option value="150x98">3×2</option><option value="70x36">top bar</option></datalist>
+  <label><input id="full" type="checkbox"> Full screen</label>
+  <label>Theme <select id="theme"></select></label>
+  <label>Zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option></select></label>
+  <label title="After a reload, replay the input since the script started"><input id="replay" type="checkbox" checked> Replay</label>
+  <button id="reload" title="R">Reload</button>
+  <button id="pause" title="Space">Pause</button>
+  <button id="sdclear" title="Forget files the script wrote">Clear SD writes</button>
+</header>
+<main>
+  <section id="stage">
+    <div id="screen"><canvas id="lcd"></canvas><div id="zone" hidden></div></div>
+    <div id="keys"></div>
+    <div id="status"></div>
+    <div class="help">Mouse: touch (click = tap, drag = slide). Wheel or ↑↓: roller. Enter: ENTER (hold: long).
+      Esc/Backspace: EXIT. PgUp/PgDn: page. M, S, T, O: MENU, SYS, TELEM, MODEL. R: reload. Space: pause.
+      Saving a file under the SD mounts reloads the script.</div>
+  </section>
+  <aside>
+    <h3>Errors</h3><pre id="errors"></pre>
+    <h3>print() and warnings</h3><pre id="log"></pre>
+    <h3>Text on screen (x,y w×h colour)</h3><pre id="dump"></pre>
+  </aside>
+</main>
+<script src="/fengari-web.js"></script>
+<script src="radio.js"></script>
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('lcd');
+  makeRadio(canvas);
+  await document.fonts.load('15px Roboto'); await document.fonts.load('bold 15px Roboto');
+  const cfg = await (await fetch('/api/config')).json();
+  $('name').textContent = cfg.name;
+  document.title = cfg.name + ' · workbench';
+  for (const s of cfg.scripts) $('script').add(new Option(`${s.path} (${s.kind})`, s.path));
+  for (const t of cfg.themes) $('theme').add(new Option(t.name, t.name));
+  if (!cfg.scripts.length) $('errors').textContent = 'No scripts under /SCRIPTS/TOOLS or /WIDGETS/*/main.lua on the bench SD.';
+
+  // State in the URL, so a reload or a link shows the same thing.
+  const q = new URLSearchParams(location.hash.slice(1));
+  for (const id of ['script', 'size', 'theme', 'zoom']) if (q.get(id)) $(id).value = q.get(id);
+  if (q.get('zone')) $('zone-size').value = q.get('zone');
+  if (q.get('full')) $('full').checked = q.get('full') === '1';
+
+  const kindOf = (p) => (cfg.scripts.find((s) => s.path === p) || {}).kind || 'tool';
+  const wh = (s) => s.split('x').map(Number);
+
+  function open(manual = false) {
+    const script = $('script').value;
+    if (!script) return;
+    const [w, h] = wh($('size').value), [zw, zh] = wh($('zone-size').value);
+    const kind = kindOf(script);
+    $('zone-size').disabled = $('full').disabled = kind !== 'widget';
+    location.hash = new URLSearchParams({ script, size: $('size').value, zone: $('zone-size').value,
+      full: $('full').checked ? 1 : 0, theme: $('theme').value, zoom: $('zoom').value }).toString();
+    bench.load({ script, kind, w, h, zw: Math.min(zw, w), zh: Math.min(zh, h), fullscreen: $('full').checked,
+      theme: cfg.themes.find((t) => t.name === $('theme').value) || cfg.themes[0], preludes: cfg.preludes, manual });
+    paused = false; $('pause').textContent = 'Pause';
+    scale();
+  }
+
+  function scale() {
+    const z = +$('zoom').value, r = bench.radio;
+    canvas.style.width = r.w * z + 'px'; canvas.style.height = r.h * z + 'px';
+    const zone = $('zone');
+    zone.hidden = r.kind !== 'widget' || r.fullscreen;
+    Object.assign(zone.style, { left: r.zx * z + 'px', top: r.zy * z + 'px', width: r.zw * z + 'px', height: r.zh * z + 'px' });
+  }
+
+  for (const id of ['script', 'size', 'zone-size', 'theme']) $(id).addEventListener('change', open);
+  $('full').addEventListener('change', () => { bench.fullscreen($('full').checked); scale(); });
+  $('zoom').addEventListener('change', scale);
+  $('reload').onclick = () => bench.reload($('replay').checked);
+  let paused = false;
+  $('pause').onclick = () => {
+    paused = !paused;
+    paused ? bench.stop() : bench.start();
+    $('pause').textContent = paused ? 'Run' : 'Pause';
+  };
+  $('sdclear').onclick = () => { bench.radio.files.clear(); open(); };
+
+  // Show what the bench saw, at most once a frame.
+  let queued = false;
+  bench.listeners.push(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const s = bench.state();
+      $('errors').textContent = s.errors.join('\n\n');
+      $('log').textContent = s.logs.slice(-200).join('\n');
+      $('dump').textContent = bench.dump();
+      $('status').textContent = `${bench.opts ? bench.opts.script : ''}  ·  t=${bench.radio.now * 10} ms` +
+        (s.left ? '  ·  script ended (Reload to start again)' : '') + (paused ? '  ·  paused' : '');
+      if (bench.radio.fullscreen !== $('full').checked) { $('full').checked = bench.radio.fullscreen; scale(); }
+    });
+  });
+
+  // Touch.
+  let down = null;
+  const at = (e) => {
+    const b = canvas.getBoundingClientRect(), z = b.width / bench.radio.w;
+    return [Math.floor((e.clientX - b.left) / z), Math.floor((e.clientY - b.top) / z)];
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const [x, y] = at(e);
+    down = { sx: x, sy: y, px: x, py: y, moved: false };
+    bench.touch('FIRST', { x, y, startX: x, startY: y, slideX: 0, slideY: 0, tapCount: 0 });
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const [x, y] = at(e);
+    if (x === down.px && y === down.py) return;
+    if (Math.abs(x - down.sx) + Math.abs(y - down.sy) > 6) down.moved = true;
+    if (!down.moved) return;
+    bench.touch('SLIDE', { x, y, startX: down.sx, startY: down.sy, slideX: x - down.px, slideY: y - down.py, tapCount: 0 });
+    down.px = x; down.py = y;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const [x, y] = at(e);
+    bench.touch(down.moved ? 'BREAK' : 'TAP', { x, y, startX: down.sx, startY: down.sy, slideX: 0, slideY: 0, tapCount: down.moved ? 0 : 1 });
+    down = null;
+  });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); bench.key(e.deltaY > 0 ? 'NEXT' : 'PREV'); }, { passive: false });
+
+  // Keys: the roller on press (held: _REPT); ENTER and EXIT on release,
+  // like the radio, with ENTER_LONG after a hold.
+  let held = null;
+  addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.key === 'r' && !e.ctrlKey) return bench.reload($('replay').checked);
+    if (e.key === ' ') { e.preventDefault(); return $('pause').onclick(); }
+    const k = KEYS[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (k === 'ENTER' || k === 'EXIT') {
+      if (!held) held = { k, t: performance.now(), long: false };
+      else if (k === 'ENTER' && !held.long && performance.now() - held.t > 600) { held.long = true; bench.key('ENTER_LONG'); }
+      return;
+    }
+    if (e.repeat && (k === 'NEXT' || k === 'PREV')) return bench.key(k + '_REPT');
+    if (!e.repeat) bench.key(k);
+  });
+  addEventListener('keyup', (e) => {
+    const k = KEYS[e.key];
+    if (held && k === held.k) { if (!held.long) bench.key(k); held = null; }
+  });
+
+  for (const k of ['SYS', 'MODEL', 'TELEM', 'MENU', 'PREV_PAGE', 'NEXT_PAGE', 'PREV', 'NEXT', 'EXIT', 'ENTER', 'ENTER_LONG']) {
+    const b = document.createElement('button');
+    b.textContent = k.replace('_PAGE', ' page').replace('_LONG', ' long');
+    b.onclick = () => bench.key(k);
+    $('keys').append(b);
+  }
+
+  // Saved a file: reload, and replay to get back where we were.
+  new EventSource('/api/changes').onmessage = () => bench.reload($('replay').checked);
+
+  // For driver.js: open a script stepped by hand, not by the timer.
+  // o: {script, size, zone, full, theme}; unset ones keep their value.
+  window.benchOpen = (o) => {
+    if (o.script) $('script').value = o.script;
+    if ($('script').value !== (o.script || $('script').value)) throw new Error('no such script: ' + o.script);
+    if (o.size) $('size').value = o.size;
+    if (o.zone) $('zone-size').value = o.zone;
+    if (o.full !== undefined) $('full').checked = !!o.full;
+    if (o.theme) $('theme').value = o.theme;
+    open(true);
+    return cfg;
+  };
+  window.benchConfig = cfg;
+
+  if (!q.get('driver')) open();
+  window.benchReady = true;
+})();
+</script>
+</body>
+</html>

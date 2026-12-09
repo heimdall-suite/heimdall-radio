@@ -1,2 +1,4 @@
 *.luac
 __pycache__/
+node_modules/
+shot.png
