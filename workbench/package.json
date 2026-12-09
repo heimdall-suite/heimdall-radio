@@ -1,0 +1,16 @@
+{
+  "name": "heimdall-radio-workbench",
+  "private": true,
+  "description": "A fake colour EdgeTX radio in the browser, for building radio Lua fast",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@fontsource/roboto": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fengari-web": "^0.1.4",
+    "playwright-core": "^1.65.2",
+    "zod": "^4.6.7"
+  }
+}
