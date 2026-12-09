@@ -258,6 +258,7 @@ end
 local UI = {}
 UI.__index = UI
 B.UI = UI
+local draw_toasts -- below, with toast
 
 -- A kit for an area: the whole screen, or a widget's zone.
 function B.new(zone)
@@ -289,6 +290,7 @@ function UI:frame(event, touch, zone)
   self.hits, self.scrollers, self.targets = {}, {}, {}
   self.capture, self.modalAt, self.modalCancel, self.backfn = nil, nil, nil, nil
   self.auto = 0
+  self.paged = false
   -- a widget in its zone sets ui.clear = false: its tiles sit on the
   -- main view's background
   if self.clear ~= false then lcd.drawFilledRectangle(z.x, z.y, z.w, z.h, self.t.page) end
@@ -373,10 +375,11 @@ local function topmost(list, x, y)
   return nil
 end
 
--- Ends the frame: the event goes to a view.
+-- Ends the frame: draws the toasts, then the event goes to a view.
 function UI:done()
   local e, t = self.event, self.touch
   self.event = 0
+  draw_toasts(self)
 
   -- Which targets can have focus: a popup's, if one is open. Closing
   -- it gives back the focus that was under it.
@@ -447,13 +450,57 @@ end
 
 ---------------------------------------------------------------- toast
 
--- A short message in the footer for 3 s.
-function UI:toast(s)
-  self.toastText, self.toastAt = s, getTime()
+-- A short message that floats at the top right, over everything, for
+-- 3 s: it slides in, a bar shows the time left, a tap dismisses it. Up
+-- to three stack, the newest on top. kind: "info" (default, FOCUS),
+-- "ok" (EDIT) or "warn" (WARNING).
+local TOAST_T = 300 -- 10 ms ticks
+local KIND = { info = "sel", ok = "edit", warn = "warn" }
+
+function UI:toast(s, kind)
+  self.toasts = self.toasts or {}
+  s = tostring(s)
+  for i = #self.toasts, 1, -1 do -- the same one again: it starts over, on top
+    if self.toasts[i].s == s then table.remove(self.toasts, i) end
+  end
+  self.toasts[#self.toasts + 1] = { s = s, kind = kind or "info", at = getTime() }
+  if #self.toasts > 3 then table.remove(self.toasts, 1) end
 end
 
+-- True while a toast is up.
 function UI:toasting()
-  return self.toastText ~= nil and getTime() - self.toastAt < 300
+  local list, now = self.toasts, getTime()
+  if not list then return false end
+  for i = #list, 1, -1 do
+    if now - list[i].at >= TOAST_T then table.remove(list, i) end
+  end
+  return #list > 0
+end
+
+draw_toasts = function(ui)
+  if not ui:toasting() then return end
+  local t, z, list, now = ui.t, ui.zone, ui.toasts, getTime()
+  local f = t.font
+  local h = ui:lineH(f) + (t.small and 8 or 14)
+  local y = z.y + (ui.paged and t.headH or 0) + t.gap
+  local w = 120 -- one width for the stack: the widest
+  for _, o in ipairs(list) do w = math.max(w, ui:textW(o.s, f + (BOLD or 0)) + 2 * t.pad) end
+  w = math.min(w, z.w - 2 * t.gap)
+  for i = #list, 1, -1 do
+    local o = list[i]
+    local age = now - o.at
+    local slide = age < 15 and math.floor((15 - age) * (w + t.gap) / 15) or 0
+    local r = { x = z.x + z.w - t.gap - w + slide, y = y, w = w, h = h }
+    lcd.drawFilledRectangle(r.x, r.y, r.w, r.h, t[KIND[o.kind] or "sel"])
+    ui:text({ x = r.x, y = r.y, w = r.w, h = r.h - 2 }, o.s, { color = t.onSel, bold = true })
+    lcd.drawFilledRectangle(r.x, r.y + r.h - 2, math.floor(r.w * (TOAST_T - age) / TOAST_T), 2, t.onSel)
+    ui:hit(r, function()
+      for j = #list, 1, -1 do
+        if list[j] == o then table.remove(list, j) end
+      end
+    end)
+    y = y + h + t.gap
+  end
 end
 
 ---------------------------------------------------------------- page
@@ -469,6 +516,7 @@ function UI:page(title, o)
     self.title = title
     self:reset()
   end
+  self.paged = true
   local parts = L.rows(z, { t.headH, "*", o.foot == false and 0 or t.footH })
   local r = parts[1]
   lcd.drawFilledRectangle(r.x, r.y, r.w, r.h, t.head)
@@ -486,10 +534,9 @@ function UI:page(title, o)
   return parts[2], o.foot ~= false and parts[3] or nil
 end
 
--- A footer: a toast if there is one, else busy if given, else s.
+-- A footer: busy if given, else s.
 function UI:footer(r, s, busy)
   local t = self.t
-  if self:toasting() then s = self.toastText end
   if busy then s = busy end
   lcd.drawFilledRectangle(r.x, r.y, r.w, r.h, t.surface)
   lcd.drawFilledRectangle(r.x, r.y, r.w, 1, t.border)

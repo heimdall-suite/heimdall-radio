@@ -16,6 +16,7 @@ local num -- B.number while the number is edited
 local ch  -- B.choice while the choice popup is open
 local dlg = false
 local checked = false
+local kinds, kindAt = { "info", "ok", "warn" }, 0
 
 local function go(s) return function() screen = s end end
 
@@ -41,7 +42,7 @@ local function list_screen()
     elseif i == 3 then
       return { "choice", CHOICES[values[3]], on = function() ch = B.choice(CHOICES, values[3]) end }
     elseif i == 4 then
-      return { "read-only", "CLI", dim = true, on = function() ui:toast("Set from the CLI only") end }
+      return { "read-only", "CLI", dim = true, on = function() ui:toast("Set from the CLI only", "warn") end }
     end
     return { "row " .. i, nil, nav = true, on = function() ui:toast("row " .. i) end }
   end)
@@ -51,7 +52,7 @@ local function list_screen()
       set = function()
         values[1] = num.value
         num = nil
-        ui:toast("Set")
+        ui:toast("Set", "ok")
       end,
     })
   else
@@ -79,13 +80,16 @@ local function buttons_screen()
   ui:progress(q[4], getTime() % 400, 400, { label = "progress", value = math.floor(getTime() % 400 / 4) .. "%" })
   local c = L.cols(p[2], { "*", "*", "*" }, t.gap)
   ui:button(c[1], "Dialog", { on = function() dlg = true end })
-  ui:button(c[2], "Toast", { on = function() ui:toast("A toast, for 3 s") end })
+  ui:button(c[2], "Toast", { on = function()
+    kindAt = kindAt % 3 + 1
+    ui:toast("A toast: " .. kinds[kindAt], kinds[kindAt])
+  end })
   ui:button(c[3], checked and "On" or "Off", { checked = checked, on = function() checked = not checked end })
   ui:footer(foot, "Roller: through the buttons")
   if dlg then
     ui:dialog({ "A question?", "Two lines of text at most." }, {
       { "No", function() dlg = false end },
-      { "Yes", function() dlg = false; ui:toast("Yes") end },
+      { "Yes", function() dlg = false; ui:toast("Yes", "ok") end },
     }, { title = "Dialog", cancel = function() dlg = false end })
   end
 end

@@ -67,7 +67,8 @@ end
 |---|---|
 | `frame(event, touch, zone)`, `done()` | start and end a frame; a widget passes its zone |
 | `page(title, {back, right, foot})` | title bar; returns the body and footer rectangles; `back` runs on "<" and EXIT |
-| `footer(r, text, busy)`, `toast(text)` | hint line; a toast (3 s) or `busy` wins |
+| `footer(r, text, busy)` | hint line; `busy` wins |
+| `toast(text, kind)` | floats top right over everything for 3 s, slides in, shows time left, a tap dismisses; kind `info`, `ok`, `warn` |
 | `list(ctl, r, row, {id, mark})` | scrolling rows: roller, taps, drag; `row(i)` gives `{label, value, on, edit, nav, dim}` |
 | `row(r, label, value, state, {nav, dim})` | one row; state `sel`, `edit` or `on` |
 | `stepper(num, r, {set, cancel, steps})` | number editing: roller (faster when held) and step buttons |
