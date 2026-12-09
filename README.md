@@ -83,6 +83,10 @@ npm install
 npm start          # http://127.0.0.1:5480/
 ```
 
+Or without installing anything: <https://heimdall-suite.github.io/heimdall-radio/>,
+main's gallery and blocks on GitHub Pages (`node workbench/build.js`
+makes that static copy; it doesn't reload on save).
+
 - Mouse is touch (click: tap, drag: slide), wheel or arrows the roller,
   Enter ENTER (hold: long), Esc EXIT. The side panel shows errors,
   `print()` and every text drawn, with its position and colour.

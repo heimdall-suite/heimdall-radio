@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Radio workbench</title>
 <style>
-  @font-face { font-family: Roboto; font-weight: 400; src: url(/roboto-400.woff2) format('woff2'); }
-  @font-face { font-family: Roboto; font-weight: 700; src: url(/roboto-700.woff2) format('woff2'); }
+  @font-face { font-family: Roboto; font-weight: 400; src: url(roboto-400.woff2) format('woff2'); }
+  @font-face { font-family: Roboto; font-weight: 700; src: url(roboto-700.woff2) format('woff2'); }
   :root { color-scheme: dark; --bg: #16191d; --panel: #1f2328; --line: #30363d; --text: #d7dce1; --muted: #8b949e; --accent: #4aa3ff; --bad: #ff6b6b; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 13px system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-rows: auto 1fr; height: 100vh; }
@@ -59,7 +59,7 @@
     <div id="status"></div>
     <div class="help">Mouse: touch (click = tap, drag = slide). Wheel or ↑↓: roller. Enter: ENTER (hold: long).
       Esc/Backspace: EXIT. PgUp/PgDn: page. M, S, T, O: MENU, SYS, TELEM, MODEL. R: reload. Space: pause.
-      Saving a file under the SD mounts reloads the script.</div>
+      <span id="help-live">Saving a file under the SD mounts reloads the script.</span></div>
   </section>
   <aside>
     <h3>Errors</h3><pre id="errors"></pre>
@@ -67,7 +67,7 @@
     <h3>Text on screen (x,y w×h colour)</h3><pre id="dump"></pre>
   </aside>
 </main>
-<script src="/fengari-web.js"></script>
+<script src="fengari-web.js"></script>
 <script src="radio.js"></script>
 <script>
 (async function () {
@@ -75,7 +75,7 @@
   const canvas = $('lcd');
   makeRadio(canvas);
   await document.fonts.load('15px Roboto'); await document.fonts.load('bold 15px Roboto');
-  const cfg = await (await fetch('/api/config')).json();
+  const cfg = window.benchConfig = await (await fetch("config.json", { cache: "no-store" })).json();
   $('name').textContent = cfg.name;
   document.title = cfg.name + ' · workbench';
   for (const s of cfg.scripts) $('script').add(new Option(`${s.path} (${s.kind})`, s.path));
@@ -201,8 +201,10 @@
     $('keys').append(b);
   }
 
-  // Saved a file: reload, and replay to get back where we were.
-  new EventSource('/api/changes').onmessage = () => bench.reload($('replay').checked);
+  // Saved a file: reload, and replay to get back where we were. Only
+  // with the server (npm start); the GitHub Pages copy is static.
+  if (cfg.live) new EventSource('api/changes').onmessage = () => bench.reload($('replay').checked);
+  else $('help-live').textContent = 'A copy of the repo\'s main branch: to edit, run the workbench locally (npm start).';
 
   // For driver.js: open a script stepped by hand, not by the timer.
   // o: {script, size, zone, full, theme}; unset ones keep their value.
@@ -216,7 +218,6 @@
     open(true);
     return cfg;
   };
-  window.benchConfig = cfg;
 
   if (!q.get('driver')) open();
   window.benchReady = true;

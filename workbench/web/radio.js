@@ -163,10 +163,17 @@
     // The SD card.
     sdRead(p) {
       if (this.files.has(p)) return this.files.get(p);
-      return syncGet('/sd' + encodeURI(p) + '?t=' + Date.now());
+      return syncGet('sd' + encodeURI(p) + '?t=' + Date.now());
     }
     sdWrite(p, s) { this.files.set(p, s); }
-    sdList(p) { return syncGet('/sd-list?path=' + encodeURIComponent(p)) || ''; }
+    // What's in an SD folder: config.json lists every file.
+    sdList(p) {
+      const dir = p.replace(/\/?$/, '/'), names = new Set();
+      for (const f of [...window.benchConfig.files, ...this.files.keys()]) {
+        if (f.startsWith(dir)) names.add(f.slice(dir.length).split('/')[0]);
+      }
+      return [...names].join('\n');
+    }
   }
 
   const KEYS = {

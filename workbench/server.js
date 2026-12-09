@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODULES = path.join(HERE, 'node_modules');
-const STATIC = {
+export const STATIC = {
   '/fengari-web.js': path.join(MODULES, 'fengari-web/dist/fengari-web.js'),
   '/roboto-400.woff2': path.join(MODULES, '@fontsource/roboto/files/roboto-latin-400-normal.woff2'),
   '/roboto-700.woff2': path.join(MODULES, '@fontsource/roboto/files/roboto-latin-700-normal.woff2'),
@@ -44,7 +44,7 @@ export function readConfig(file) {
 }
 
 // An SD path to a file on disk, or undefined.
-function resolve(c, p) {
+export function resolve(c, p) {
   p = path.posix.normalize('/' + p);
   for (const m of c.sd) {
     if (p === m.at) return m.dir;
@@ -71,6 +71,30 @@ function list(c, p) {
   }
   names.delete('');
   return [...names].sort();
+}
+
+// Every file on the bench SD card, as SD paths.
+export function files(c) {
+  const out = new Set();
+  const walk = (dir, at) => {
+    for (const n of fs.readdirSync(dir)) {
+      const f = path.join(dir, n);
+      if (fs.statSync(f).isDirectory()) walk(f, at + n + '/');
+      else out.add(at + n);
+    }
+  };
+  for (const m of c.sd) {
+    if (!fs.existsSync(m.dir)) continue;
+    if (fs.statSync(m.dir).isFile()) out.add(m.at);
+    else walk(m.dir, m.at.endsWith('/') ? m.at : m.at + '/');
+  }
+  return [...out].sort();
+}
+
+// What the page loads first; build.js writes the same as a file.
+export function pageConfig(c, live) {
+  return { name: c.name || path.basename(path.dirname(c.file)), live, scripts: scripts(c), themes: themes(c),
+    preludes: c.preludes, files: files(c) };
 }
 
 export function scripts(c) {
@@ -121,12 +145,7 @@ export function startServer({ config, port = 5480, quiet = false } = {}) {
       if (!f || fs.statSync(f).isDirectory()) return send(res, 404, 'text/plain', 'not found');
       return send(res, 200, 'text/plain; charset=utf-8', fs.readFileSync(f));
     }
-    if (p === '/sd-list') return send(res, 200, 'text/plain', list(c, u.searchParams.get('path') || '/').join('\n'));
-    if (p === '/api/config') {
-      return send(res, 200, 'application/json', JSON.stringify({
-        name: c.name || path.basename(path.dirname(c.file)), scripts: scripts(c), themes: themes(c), preludes: c.preludes,
-      }));
-    }
+    if (p === '/config.json') return send(res, 200, 'application/json', JSON.stringify(pageConfig(c, true)));
     if (p === '/api/changes') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       res.write(': hello\n\n');
