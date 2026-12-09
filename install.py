@@ -18,9 +18,13 @@ def main():
     (tools / "UIGALLERY").mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "gallery/SCRIPTS/TOOLS/uigallery.lua", tools / "uigallery.lua")
     shutil.copy(ROOT / "blocks/blocks.lua", tools / "UIGALLERY/blocks.lua")
-    for old in [tools / "uigallery.luac", tools / "UIGALLERY/blocks.luac"]:
+    widget = sd / "WIDGETS/UIBlocks"
+    widget.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "gallery/WIDGETS/UIBlocks/main.lua", widget / "main.lua")
+    shutil.copy(ROOT / "blocks/blocks.lua", widget / "blocks.lua")
+    for old in [tools / "uigallery.luac", tools / "UIGALLERY/blocks.luac", widget / "main.luac", widget / "blocks.luac"]:
         old.unlink(missing_ok=True)  # EdgeTX would run a stale compiled copy
-    print("installed: SYS > Tools > UI blocks")
+    print("installed: SYS > Tools > UI blocks, and the UIBlocks widget")
     return 0
 
 

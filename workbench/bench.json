@@ -2,6 +2,7 @@
   "name": "heimdall-radio: UI blocks gallery",
   "sd": [
     { "at": "/", "dir": "../gallery" },
-    { "at": "/SCRIPTS/TOOLS/UIGALLERY/blocks.lua", "dir": "../blocks/blocks.lua" }
+    { "at": "/SCRIPTS/TOOLS/UIGALLERY/blocks.lua", "dir": "../blocks/blocks.lua" },
+    { "at": "/WIDGETS/UIBlocks/blocks.lua", "dir": "../blocks/blocks.lua" }
   ]
 }
