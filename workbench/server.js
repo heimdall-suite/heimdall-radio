@@ -119,7 +119,7 @@ export function themes(c) {
         if (top) { section = top[1]; continue; }
         const kv = line.match(/^\s+(\w+):\s*"?([^"#]*?)"?\s*$/);
         if (!kv) continue;
-        if (section === 'summary' && kv[1] === 'name') t.name = kv[2];
+        if (section === 'summary' && kv[1] === 'name' && kv[2].trim()) t.name = kv[2].trim();
         if (section === 'colors') t.colors[kv[1].toUpperCase()] = '#' + kv[2].replace(/^0x/i, '').padStart(6, '0').toLowerCase();
       }
       if (Object.keys(t.colors).length) out.push(t);
