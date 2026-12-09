@@ -1,0 +1,19 @@
+summary:
+  name: psafth yellow
+  author: psafth
+  info: "Dark navy page and focus, yellow header: content must sit on PRIMARY2 surfaces, as in EdgeTX's own menus"
+
+colors:
+  PRIMARY1: 0x000000
+  PRIMARY2: 0xF8FCF8
+  PRIMARY3: 0xAC8806
+  SECONDARY1: 0xFFC800
+  SECONDARY2: 0xB0E0F0
+  SECONDARY3: 0x072431
+  FOCUS: 0x072431
+  EDIT: 0x009808
+  ACTIVE: 0xF8DC00
+  WARNING: 0xE00000
+  DISABLED: 0x888C88
+  QM_BG: 0x221F16
+  QM_FG: 0xF8FCF8
