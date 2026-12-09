@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radio workbench</title>
 <style>
   @font-face { font-family: Roboto; font-weight: 400; src: url(roboto-400.woff2) format('woff2'); }
@@ -30,6 +31,14 @@
   #errors { color: var(--bad); }
   #dump { flex: 1; }
   .help { color: var(--muted); font-size: 12px; text-align: center; max-width: 640px; }
+  /* A phone: the panel below the screen, the page scrolls. */
+  @media (max-width: 900px) {
+    body { height: auto; display: block; }
+    main { display: block; }
+    #stage { padding: 10px 8px; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    aside pre { max-height: 40vh; }
+  }
 </style>
 </head>
 <body>
@@ -46,7 +55,7 @@
   <datalist id="zones"><option value="460x210">1×1</option><option value="225x210">1×2</option><option value="225x98">2×2</option><option value="150x98">3×2</option><option value="70x36">top bar</option></datalist>
   <label><input id="full" type="checkbox"> Full screen</label>
   <label>Theme <select id="theme"></select></label>
-  <label>Zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option></select></label>
+  <label>Zoom <select id="zoom"><option value="fit" selected>fit</option><option>1</option><option>2</option><option>3</option></select></label>
   <label title="After a reload, replay the input since the script started"><input id="replay" type="checkbox" checked> Replay</label>
   <button id="reload" title="R">Reload</button>
   <button id="pause" title="Space">Pause</button>
@@ -106,7 +115,11 @@
   }
 
   function scale() {
-    const z = +$('zoom').value, r = bench.radio;
+    const r = bench.radio, st = $('stage');
+    // fit: as big as the stage allows, up to 3x
+    const z = $('zoom').value !== 'fit' ? +$('zoom').value
+      : Math.max(0.5, Math.min(3, (st.clientWidth - 28) / r.w, innerWidth > 900 ? (st.clientHeight - 150) / r.h : 3));
+    canvas.style.imageRendering = Number.isInteger(z) ? 'pixelated' : 'auto';
     canvas.style.width = r.w * z + 'px'; canvas.style.height = r.h * z + 'px';
     const zone = $('zone');
     zone.hidden = r.kind !== 'widget' || r.fullscreen;
@@ -116,6 +129,7 @@
   for (const id of ['script', 'size', 'zone-size', 'theme']) $(id).addEventListener('change', open);
   $('full').addEventListener('change', () => { bench.fullscreen($('full').checked); scale(); });
   $('zoom').addEventListener('change', scale);
+  addEventListener('resize', () => bench.radio.w && scale());
   $('reload').onclick = () => bench.reload($('replay').checked);
   let paused = false;
   $('pause').onclick = () => {
