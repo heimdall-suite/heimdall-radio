@@ -9,7 +9,8 @@ belong to no single product.
 - **A workbench**: a fake colour radio in the browser that runs the real
   Lua, for building screens fast, by hand or by an agent (MCP).
 - **A fake EdgeTX** in Python for testing scripts' logic in CI.
-- **A gallery** tool script that shows every block on the radio.
+- **A gallery**: a tool script with every block, and a widget with the
+  same views in a zone.
 
 Not here: any product's screens. Helm's live in
 [heimdall-helm](https://github.com/heimdall-suite/heimdall-helm)
@@ -34,42 +35,67 @@ block's interface changes, so a product can tell.
 
 ## The blocks
 
-`blocks/blocks.lua`. Immediate mode: each `run()` the script draws its
-screen from its own state, and the blocks take the input.
+`blocks/blocks.lua`, v2. Immediate mode: each `run()` the script draws
+its screen from its own state, and the views take the input. Four parts:
+
+- **Tokens** (`ui.t`): colours by role, from the radio's theme, and
+  sizes. Small areas (a widget zone) get smaller rows and the small font.
+- **Controllers**: state and input, no drawing. `B.list(n)`,
+  `B.number{value, min, max, step, fmt}`, `B.choice(labels, current)`.
+- **Layout** (`B.layout`): rectangles. `rows(r, spec, gap)`,
+  `cols(r, spec, gap)`, `grid(r, nc, nr, gap)`, `inset`, `center`. A
+  spec is pixels or shares: `{ 32, "*", "2*" }`.
+- **Views**: draw into a rectangle. The same view works on a full page
+  and in a widget zone.
 
 ```lua
 local B = loadScript("/SCRIPTS/TOOLS/HELM/blocks.lua")()
-local k = B.new()                    -- the whole screen; B.new{ x, y, w, h } for a part
+local ui = B.new()                     -- a widget: B.new(zone)
+local rows = B.list(12)
 
 local function run(event, touch)
-  k:frame(event, touch)              -- event 0: draw only (waiting for a reply)
-  k:title("Helm", { back = leave, right = "CRSF" })
-  k:list(st, n, function(i) return { "min", "1000 us", on = edit_min } end)
-  k:footer("1000 to 2000 us")
-  k:done()                           -- the event goes to a block
+  ui:frame(event, touch)               -- event 0: draw only (waiting for a reply)
+  local body, foot = ui:page("Helm", { back = leave, right = "CRSF" })
+  ui:list(rows, body, function(i) return { "min", "1000 us", on = edit_min } end)
+  ui:footer(foot, "1000 to 2000 us")
+  ui:done()                            -- the event goes to a view
   return 0
 end
 ```
 
-| Block | What |
+| View | What |
 |---|---|
-| `frame`, `done` | start and end a frame; `done` hands the event to a block |
-| `title(text, {back, right})` | title bar; `back` runs on "<" and EXIT |
-| `footer(text, busy)` | hint line; a toast or `busy` text wins |
-| `toast(text)` | a message in the footer for 3 s |
-| `list(st, n, row, {rect, focus})` | scrolling rows: roller, taps, drag; `row(i)` gives `{label, value, on, edit, nav, dim}` |
-| `row(rect, label, value, state, {nav, dim})` | one row, for lists of your own |
-| `stepper{step, cancel, set, steps}` | number editing in the footer: roller (faster when held) and step buttons |
-| `choices(st, title, labels, {current, pick, cancel})` | a list of choices over the screen |
-| `dialog(st, lines, buttons, {cancel})` | a question with buttons; nothing behind it takes taps |
-| `button(rect, label, {primary, on})`, `progress(rect, v, max)`, `text(x, y, s, style, align)` | the small parts |
-| `head()`, `body()`, `foot()` | the areas, for a layout of your own |
+| `frame(event, touch, zone)`, `done()` | start and end a frame; a widget passes its zone |
+| `page(title, {back, right, foot})` | title bar; returns the body and footer rectangles; `back` runs on "<" and EXIT |
+| `footer(r, text, busy)` | hint line; `busy` wins |
+| `toast(text, kind)` | floats top right over everything for 3 s, slides in, shows time left, a tap dismisses; kind `info`, `ok`, `warn` |
+| `list(ctl, r, row, {id, mark})` | scrolling rows: roller, taps, drag; `row(i)` gives `{label, value, on, edit, nav, dim}` |
+| `row(r, label, value, state, {nav, dim})` | one row; state `sel`, `edit` or `on` |
+| `stepper(num, r, {set, cancel, steps})` | number editing: roller (faster when held) and step buttons |
+| `choices(ch, {title, pick, cancel})` | choices over the screen; a tap outside cancels |
+| `dialog(lines, buttons, {title, cancel})` | a question; EXIT cancels, a tap outside does nothing |
+| `button(r, label, {on, checked})` | a button |
+| `tile(r, label, value, {unit, color, on})` | a big value, its font the biggest that fits |
+| `bar(r, v, lo, hi, {label, value, color})`, `progress(r, v, max)` | a bar; across zero it fills from zero |
+| `card(r)`, `box(r, title)`, `text(r, s, {color, font, bold, align})` | the small parts |
 
-Input: taps go to what was drawn last at that spot (a popup over a
-list); keys to the block drawn with focus, the last one if several;
-EXIT that block doesn't take goes to the title's `back`; dragging
-scrolls the list under the finger. Colours are the radio theme's
-(`COLOR_THEME_*`); rows are 36 px, big enough to tap.
+**Focus** is EdgeTX's: the roller moves through everything that takes
+focus, in drawing order (a list's rows, then on to the next view at its
+ends); ENTER acts on it. A popup takes focus while open and gives it
+back. EXIT closes a popup, else goes to the page's `back`. Taps go to
+what was drawn last at that spot; dragging scrolls the list under the
+finger. A new page title starts the focus over.
+
+**Colours** follow EdgeTX's own use of the theme slots: content sits on
+`PRIMARY2` surfaces with `SECONDARY2` borders, never straight on the
+`SECONDARY3` page; the selection is `FOCUS` (fill on rows, an outline on
+buttons), editing `EDIT`, "on" `ACTIVE`, the title bar `SECONDARY1`. A
+script then looks like the radio's own menus in any theme.
+
+v1 to v2: `B.new()` gives `ui`; `title` became `page` (returns the
+rectangles), lists, choices and numbers take controllers instead of
+state tables, `dialog` keeps its own focus (no `st`), `button`'s
+`primary` is gone (focus shows instead; `checked` for on).
 
 ## The workbench
 
@@ -115,7 +141,8 @@ those.
 ## Trying and testing
 
 - On the radio: `python install.py E:/` (the SD card) installs the
-  gallery, SYS > Tools > "UI blocks": every block, to see and try.
+  gallery, SYS > Tools > "UI blocks": every block, to see and try; and
+  the UIBlocks widget, to add to a screen in any zone size.
 - On the PC: `pip install lupa`, then `python tests/test_blocks.py`
   runs the gallery in a fake EdgeTX (`tests/edgetx.py`), by keys and by
   touch, in Lua 5.2 and 5.3. CI runs it too. It proves the logic, not

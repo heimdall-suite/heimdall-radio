@@ -2,16 +2,16 @@
 summary:
   name: Bench dark (not an EdgeTX theme)
   author: workbench
-  info: "A dark theme to check scripts don't assume light backgrounds"
+  info: "A dark theme to check scripts don't assume light backgrounds. Paired as EdgeTX uses the slots: PRIMARY1 text on PRIMARY2 surfaces, PRIMARY2 on SECONDARY1 and FOCUS, PRIMARY1 on ACTIVE"
 colors:
   PRIMARY1: 0xE6E6E6
-  PRIMARY2: 0x101418
+  PRIMARY2: 0x1B2229
   PRIMARY3: 0x9FC6E8
-  SECONDARY1: 0x1E2A36
-  SECONDARY2: 0x34495C
+  SECONDARY1: 0x8CC4F0
+  SECONDARY2: 0x3A4B5C
   SECONDARY3: 0x0E1217
   FOCUS: 0xF2A33A
   EDIT: 0x4CC36A
-  ACTIVE: 0xFFDE00
+  ACTIVE: 0x7A5C00
   WARNING: 0xFF5A4E
   DISABLED: 0x6A7178

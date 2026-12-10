@@ -26,20 +26,22 @@ def sd_card(out):
     """An SD card with the gallery installed, as install.py does it."""
     sd = pathlib.Path(out)
     shutil.copytree(ROOT / "gallery/SCRIPTS", sd / "SCRIPTS")
+    shutil.copytree(ROOT / "gallery/WIDGETS", sd / "WIDGETS")
     (sd / "SCRIPTS/TOOLS/UIGALLERY").mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "blocks/blocks.lua", sd / "SCRIPTS/TOOLS/UIGALLERY/blocks.lua")
+    shutil.copy(ROOT / "blocks/blocks.lua", sd / "WIDGETS/UIBlocks/blocks.lua")
     return sd
 
 
 def scenario(lua_mod, sd):
     r = Radio(lua_mod, sd)
     r.load_tool("/SCRIPTS/TOOLS/uigallery.lua")
-    check("title and menu", "UI blocks v1" in r.lines() and "List and editing" in r.lines())
+    check("title and menu", "UI blocks v2" in r.lines() and "List and editing" in r.lines())
     check("first row selected", r.selected() == "List and editing")
 
     # Keys: the roller moves, ENTER opens, EXIT backs out.
     r.key("NEXT")
-    check("roller moves the selection", r.selected() == "Buttons, progress, dialog")
+    check("roller moves the selection", r.selected() == "Buttons and dialog")
     r.key("PREV")
     r.key("ENTER")
     check("ENTER opens", "List and editing" in r.lines() and "number" in r.lines())
@@ -47,6 +49,8 @@ def scenario(lua_mod, sd):
     # List: scrolls with the roller and by dragging.
     r.key("NEXT", 11)
     check("roller scrolls to the end", r.selected() == "row 12" and "number" not in r.lines())
+    r.key("NEXT")
+    check("past the end, nothing else to focus: stays", r.selected() == "row 12")
     r.drag(36 * 20)
     check("dragging down scrolls back", "number" in r.lines())
     r.drag(-36 * 20)
@@ -84,9 +88,9 @@ def scenario(lua_mod, sd):
         r.step()
     check("the toast goes after 3 s", "Set from the CLI only" not in r.lines())
 
-    # Choice list: keys and taps, cancel outside.
+    # Choices: keys and taps; a tap outside and EXIT cancel.
     r.tap("choice")
-    check("the choice list opens on the current one", r.selected() == "hold" or "now" in r.lines())
+    check("the choices open, the current one marked", "now" in r.lines())
     r.key("NEXT", 2)
     r.key("ENTER")
     check("ENTER picks", r.value_of("choice") == "value")
@@ -98,28 +102,58 @@ def scenario(lua_mod, sd):
     check("a tap outside cancels", r.value_of("choice") == "no pulses" and "now" not in r.lines())
     r.tap("choice")
     r.key("EXIT")
-    check("EXIT closes the list, not the screen", "number" in r.lines() and "now" not in r.lines())
+    check("EXIT closes the choices, not the screen", "number" in r.lines() and "now" not in r.lines())
+    r.key("NEXT")
+    check("focus is back on the list", r.selected() is not None)
 
-    # Back by "<", then the other screen.
+    # Back by "<", then buttons and the dialog.
     r.tap("<")
-    check("< backs out", "Buttons, progress, dialog" in r.lines())
-    r.tap("Buttons, progress, dialog")
+    check("< backs out", "Buttons and dialog" in r.lines())
+    r.tap("Buttons and dialog")
     r.tap("Toast")
-    check("a button", "A toast, for 3 s" in r.lines())
+    check("a button", "A toast: info" in r.lines())
+    r.tap("Toast")
+    r.tap("Toast")
+    check("toasts stack, newest on top", r.lines().index("A toast: warn") < r.lines().index("A toast: info"))
+    r.tap("A toast: warn")
+    check("a tap dismisses a toast", "A toast: warn" not in r.lines() and "A toast: ok" in r.lines())
+    r.tap("Off")
+    check("a checked button", "On" in r.lines())
     r.tap("Dialog")
     check("a dialog opens", "A question?" in r.lines())
-    r.tap("Toast")
-    check("nothing behind a dialog takes taps", "A question?" in r.lines())
+    r.tap("On")
+    check("nothing behind a dialog takes taps", "A question?" in r.lines() and "On" in r.lines())
+    r.tap_at(5, 300)
+    check("a tap outside doesn't close it", "A question?" in r.lines())
     r.key("EXIT")
     check("EXIT closes the dialog, not the screen", "A question?" not in r.lines() and "Dialog" in r.lines())
     r.tap("Dialog")
     r.key("NEXT")
-    r.key("PREV")
     r.key("ENTER")
-    check("ENTER picks a button", "Yes" in r.lines() and "A question?" not in r.lines())
+    check("the roller moves to Yes, ENTER presses it", "A question?" not in r.lines() and "Yes" in r.lines())
+
+    # Tiles.
+    r.tap("<")
+    r.tap("Tiles and bars")
+    check("tiles", all(s in r.lines() for s in ("Engine", "Battery", "Pitch", "Link")))
+    r.tap("Engine")
+    check("a tile takes a tap", "a tile can be tapped" in r.lines())
     r.key("EXIT")
     r.key("EXIT")
     check("EXIT from the menu leaves", r.left)
+
+    # The widget: the same tiles in any zone; full screen takes input.
+    w = Radio(lua_mod, sd)
+    w.load_widget("/WIDGETS/UIBlocks/main.lua", 225, 98)
+    check("widget 2x2", all(s in w.lines() for s in ("Engine", "Battery", "Pitch", "Link")))
+    w = Radio(lua_mod, sd)
+    w.load_widget("/WIDGETS/UIBlocks/main.lua", 70, 36)
+    check("widget in the top bar: one tile", "Engine" in w.lines() and "Battery" not in w.lines())
+    w = Radio(lua_mod, sd)
+    w.load_widget("/WIDGETS/UIBlocks/main.lua", 480, 320, full=True)
+    w.tap("Battery")
+    check("full screen widget takes taps", "UIBlocks widget" in w.lines() and "Battery" in w.lines()
+          and w.lines().count("Battery") == 2)
 
 
 def main():

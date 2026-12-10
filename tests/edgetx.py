@@ -6,6 +6,7 @@
     radio.key("ENTER")
 
 The screen is recorded as text: each drawText is (y, x, text, flags).
+lcd.sizeText is rough (8 px a character), enough for layout to run.
 Colours are one bit each, so a test can tell them apart; text on a
 selection (COLOR_THEME_PRIMARY2) is bit 1. The roller is EVT_VIRTUAL_NEXT
 and _PREV, which on a colour radio are also INC and DEC. Proves a
@@ -27,6 +28,8 @@ COLOR_THEME_PRIMARY2, BLINK, RIGHT, SMLSIZE, BOLD, CENTER = 1, 2, 4, 8, 16, 32
 COLOR_THEME_PRIMARY1, COLOR_THEME_SECONDARY1, COLOR_THEME_SECONDARY2 = 256, 512, 1024
 COLOR_THEME_SECONDARY3, COLOR_THEME_FOCUS, COLOR_THEME_EDIT = 2048, 4096, 8192
 COLOR_THEME_DISABLED, SOLID = 16384, 0
+COLOR_THEME_ACTIVE, COLOR_THEME_WARNING, COLOR_THEME_PRIMARY3 = 32768, 65536, 131072
+MIDSIZE, DBLSIZE = 64, 128
 EVT_VIRTUAL_ENTER, EVT_VIRTUAL_EXIT = 101, 102
 EVT_VIRTUAL_PREV, EVT_VIRTUAL_NEXT = 103, 104
 EVT_VIRTUAL_PREV_REPT, EVT_VIRTUAL_NEXT_REPT = 105, 106
@@ -44,6 +47,13 @@ lcd = {
   drawFilledRectangle = function() end,
   drawRectangle = function() end,
   drawLine = function() end,
+  -- rough: 8 px a character, a line 20 px (15 small, 27 mid, 38 double)
+  sizeText = function(t, f)
+    f = f or 0
+    local h = 20
+    if f % 16 >= 8 then h = 15 elseif f % 128 >= 64 then h = 27 elseif f % 256 >= 128 then h = 38 end
+    return #tostring(t) * 8, h
+  end,
 }
 local real = io
 local root = py.sd_root()
@@ -77,6 +87,15 @@ class Radio:
         self.run_fn = tool["run"]
         if tool["init"]:
             tool["init"]()
+        self.step()
+
+    def load_widget(self, path, w, h, full=False):
+        """A widget in a w x h zone; full: full screen, so it gets input."""
+        mod = self.lua.eval('loadScript("%s")' % path)()
+        zone = self.lua.table_from({"x": 0, "y": 0, "w": w, "h": h})
+        widget = mod["create"](zone, self.lua.table_from({}))
+        refresh = mod["refresh"]
+        self.run_fn = lambda e, t: (refresh(widget, e if full else None, t if full else None), 0)[1]
         self.step()
 
     def step(self, event=0, touch=None):
